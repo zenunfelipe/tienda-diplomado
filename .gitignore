@@ -1,0 +1,33 @@
+# dotnet
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+*.ide
+*.ncrunch*
+*.cache
+*.VisualState.xml
+
+# VSCode / IDE
+.vscode/
+.vs/
+.idea/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker/*.log
+**/*.tgz
+**/*.tar
+.env                # usa .env.example
+
+# Node (si hubiera)
+**/node_modules/
+
+# Python (si hubiera)
+**/__pycache__/
+**/*.pyc

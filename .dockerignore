@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+*.swp
+*.sln.ide
+.vscode/
+.git/
+.env

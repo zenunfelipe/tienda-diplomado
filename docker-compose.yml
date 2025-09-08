@@ -1,0 +1,23 @@
+services:
+  api:
+    build:
+      context: .           
+      dockerfile: Dockerfile
+    container_name: tienda_api
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__Default: "Host=localhost;Port=5432;Database=tienda;Username=postgres;Password=postgres"
+      Cache__Redis: "db-redis:6379,password=redispass,abortConnect=false"
+      Persistence__Mongo__ConnectionString: "mongodb://db-mongo:27017"
+      Persistence__Mongo__Database: "tienda-db"
+      Persistence__Mongo__Collection: "productos"
+      Persistence__Postgres__ConnectionString: "Host=db-postgres;Port=5432;Database=tienda;Username=postgres;Password=postgres"
+    ports:
+      - "8080:8080"
+    networks:
+      - db-by-one-net
+
+networks:
+  db-by-one-net:
+    external: true
