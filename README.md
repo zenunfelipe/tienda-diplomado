@@ -70,9 +70,6 @@ dotnet run --project Tienda.Api
 ## 🔐 Autenticación JWT
 
 - Endpoint de login: `POST /auth/token`
-- Usuarios de demo:
-  - `admin / P@ssw0rd` → rol admin (CRUD completo)
-  - `reader / P@ssw0rd` → rol reader (solo lectura)
 
 Usa el token en los demás endpoints:
 ```http
@@ -86,10 +83,10 @@ Authorization: Bearer <token>
 ### Productos
 - `GET /productos`
 - `GET /productos/{id}`
-- `POST /productos` *(solo admin)*
-- `PUT /productos/{id}` *(solo admin)*
-- `PATCH /productos/{id}` *(solo admin)*
-- `DELETE /productos/{id}` *(solo admin)*
+- `POST /productos` 
+- `PUT /productos/{id}` 
+- `PATCH /productos/{id}` 
+- `DELETE /productos/{id}` 
 
 ---
 
