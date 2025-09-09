@@ -7,7 +7,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://+:8080"
-      ConnectionStrings__Default: "Host=localhost;Port=5432;Database=tienda;Username=postgres;Password=postgres"
+      ConnectionStrings__Default: "Host=db-postgres;Port=5432;Database=tienda;Username=postgres;Password=postgres"
       Cache__Redis: "db-redis:6379,password=redispass,abortConnect=false"
       Persistence__Mongo__ConnectionString: "mongodb://db-mongo:27017"
       Persistence__Mongo__Database: "tienda-db"
