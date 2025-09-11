@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.OpenApi.Models;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Text.Json;
 using StackExchange.Redis;
 using System.Security.Claims;
 using Tienda.Api.Auth;
@@ -52,8 +53,7 @@ builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 var jwt = builder.Configuration.GetSection("Jwt");
 var keyBytes = Encoding.UTF8.GetBytes(jwt["Key"]!);
 
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
         o.TokenValidationParameters = new TokenValidationParameters
@@ -67,11 +67,46 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+
+        // --- Formato ProblemDetails para 401/403 ---
+        o.Events = new JwtBearerEvents
+        {
+            OnChallenge = ctx =>
+            {
+                // Evita la respuesta por defecto
+                ctx.HandleResponse();
+                if (ctx.Response.HasStarted) return Task.CompletedTask;
+
+                ctx.Response.StatusCode = 401;
+                ctx.Response.ContentType = "application/problem+json";
+                var body = JsonSerializer.Serialize(new
+                {
+                    type = "urn:tienda:error:unauthorized",
+                    title = "Unauthorized",
+                    status = 401,
+                    detail = "Se requiere autenticación Bearer."
+                });
+                return ctx.Response.WriteAsync(body);
+            },
+            OnForbidden = ctx =>
+            {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.ContentType = "application/problem+json";
+                var body = JsonSerializer.Serialize(new
+                {
+                    type = "urn:tienda:error:forbidden",
+                    title = "Forbidden",
+                    status = 403,
+                    detail = "No tiene permisos para esta operación."
+                });
+                return ctx.Response.WriteAsync(body);
+            }
+        };
     });
 
+// --- AUTZ: define policy "productos:write"
 builder.Services.AddAuthorization(opt =>
 {
-    // Política de escritura (rol o scope)
     opt.AddPolicy("productos:write", p =>
         p.RequireAssertion(ctx =>
             ctx.User.IsInRole("admin") ||
@@ -138,6 +173,7 @@ var app = builder.Build();
 // ---- Middleware de errores global ----
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -167,6 +203,7 @@ app.MapPost("/auth/token", (IJwtService jwtSvc, LoginDto dto) =>
 })
 .Produces(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status401Unauthorized)
+.WithName("Authentication")
 .WithTags("Auth");
 
 
@@ -184,6 +221,7 @@ app.MapGet("/productos", async (IProductoRepository repo, CancellationToken ct) 
 })
 .RequireAuthorization()
 .WithName("ListarProductos")
+.Produces(StatusCodes.Status401Unauthorized)
 .Produces<IEnumerable<ProductoResponseDto>>(StatusCodes.Status200OK);
 
 app.MapGet("/productos/{id:guid}", async (Guid id, IProductoRepository repo, CancellationToken ct) =>
@@ -191,6 +229,7 @@ app.MapGet("/productos/{id:guid}", async (Guid id, IProductoRepository repo, Can
     var p = await repo.ObtenerPorIdAsync(id, ct);
     return p is null ? Results.NotFound() : Results.Ok(p.ToDto());
 })
+.RequireAuthorization()
 .WithName("ObtenerProducto")
 .Produces<ProductoResponseDto>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status404NotFound);
@@ -204,9 +243,11 @@ app.MapPost("/productos", async (ProductoUpsertDto dto, IProductoRepository repo
     await repo.AgregarAsync(entity, ct);
     return Results.Created($"/productos/{entity.Id}", entity.ToDto());
 })
+.RequireAuthorization("productos:write")
 .WithName("CrearProducto")
 .Produces<ProductoResponseDto>(StatusCodes.Status201Created)
-.Produces(StatusCodes.Status400BadRequest);
+.Produces(StatusCodes.Status400BadRequest)
+.Produces(StatusCodes.Status401Unauthorized);
 
 app.MapPut("/productos/{id:guid}", async (Guid id, ProductoUpsertDto dto, IProductoRepository repo, CancellationToken ct) =>
 {
@@ -227,7 +268,7 @@ app.MapPut("/productos/{id:guid}", async (Guid id, ProductoUpsertDto dto, IProdu
 })
 .WithName("ReemplazarProducto")
 .Produces<ProductoResponseDto>(StatusCodes.Status200OK)
-.Produces(StatusCodes.Status404NotFound)
+.Produces<ErrorHandlingMiddleware>(StatusCodes.Status404NotFound)
 .Produces(StatusCodes.Status400BadRequest);
 
 app.MapPatch("/productos/{id:guid}", async (Guid id, ProductoPatchDto patch, IProductoRepository repo, CancellationToken ct) =>

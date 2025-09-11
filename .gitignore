@@ -23,11 +23,4 @@ Thumbs.db
 docker/*.log
 **/*.tgz
 **/*.tar
-.env                # usa .env.example
-
-# Node (si hubiera)
-**/node_modules/
-
-# Python (si hubiera)
-**/__pycache__/
-**/*.pyc
+.env
