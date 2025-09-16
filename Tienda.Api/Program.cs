@@ -219,7 +219,6 @@ app.MapGet("/productos", async (IProductoRepository repo, CancellationToken ct) 
     var items = await repo.ListarAsync(ct);
     return Results.Ok(items.Select(x => x.ToDto()));
 })
-.RequireAuthorization()
 .WithName("ListarProductos")
 .Produces(StatusCodes.Status401Unauthorized)
 .Produces<IEnumerable<ProductoResponseDto>>(StatusCodes.Status200OK);
@@ -229,7 +228,6 @@ app.MapGet("/productos/{id:guid}", async (Guid id, IProductoRepository repo, Can
     var p = await repo.ObtenerPorIdAsync(id, ct);
     return p is null ? Results.NotFound() : Results.Ok(p.ToDto());
 })
-.RequireAuthorization()
 .WithName("ObtenerProducto")
 .Produces<ProductoResponseDto>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status404NotFound);
