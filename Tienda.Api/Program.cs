@@ -10,14 +10,36 @@ using System.Security.Claims;
 using Tienda.Api.Auth;
 using Tienda.Api.Errors;
 using Tienda.Application.Contracts;
+using Tienda.Application.Models;
 using Tienda.Api.Models;
 using Tienda.Api.Validation;
 using Tienda.Domain.Entities;
 using Tienda.Infrastructure.Persistence;
 using Tienda.Infrastructure.Repositories;
+using Tienda.Application.Services;
 
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (args.Contains("--migrate"))
+{
+    // Configurar servicios mínimos para migraciones
+    builder.Services.AddDbContext<TiendaDbContext>(options =>
+        options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    
+    var migrationApp = builder.Build(); // ← Cambiar nombre aquí
+    
+    // Aplicar migraciones
+    using (var scope = migrationApp.Services.CreateScope())
+    {
+        var context = scope.ServiceProvider.GetRequiredService<TiendaDbContext>();
+        Console.WriteLine("Aplicando migraciones...");
+        context.Database.Migrate();
+        Console.WriteLine("Migraciones aplicadas exitosamente.");
+    }
+    
+    return; // Salir después de aplicar migraciones
+}
 
 builder.Services.Configure<JsonOptions>(opt =>
 {
@@ -129,6 +151,8 @@ if (provider.Equals("postgres", StringComparison.OrdinalIgnoreCase))
     var cs = config["Persistence:Postgres:ConnectionString"];
     builder.Services.AddDbContext<TiendaDbContext>(opts => opts.UseNpgsql(cs));
     builder.Services.AddScoped<PostgresProductoRepository>();
+    builder.Services.AddScoped<IInventarioRepository, PostgresInventarioRepository>();
+    builder.Services.AddScoped<IPedidoRepository, PostgresPedidoRepository>();
 }
 else if (provider.Equals("cosmos", StringComparison.OrdinalIgnoreCase))
 {
@@ -166,6 +190,9 @@ builder.Services.AddScoped<IProductoRepository>(sp =>
     }
     return inner;
 });
+
+builder.Services.AddScoped<ICheckoutOrchestrator, CheckoutOrchestrator>();
+builder.Services.AddScoped<ICatalogoRepository, CachedCatalogoRepository>();
 
 var app = builder.Build();
 
@@ -294,5 +321,111 @@ app.MapDelete("/productos/{id:guid}", async (Guid id, IProductoRepository repo, 
 })
 .WithName("EliminarProducto")
 .Produces(StatusCodes.Status204NoContent);
+
+app.MapGet("/stock", async (IInventarioRepository repo, CancellationToken ct) => 
+{
+    var stock = await repo.ObtenerTodoElStockAsync(ct);
+    return Results.Ok(stock);
+})
+.WithName("ObtenerTodoStock")
+.Produces<IReadOnlyList<ProductoInventarioResponseDto>>(StatusCodes.Status200OK);
+
+app.MapGet("/stock/{productoId:guid}", async (Guid productoId, IInventarioRepository repo, CancellationToken ct) => 
+{
+    var inv = await repo.ObtenerProductoConInventarioAsync(productoId, ct);
+    return inv is null ? Results.NotFound() : Results.Ok(inv);
+})
+.WithName("ObtenerStockPorProducto")
+.Produces<ProductoInventarioResponseDto>(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status404NotFound);
+
+app.MapPost("/stock/ajustar", async (AjustarStockRequest request, IInventarioRepository repo, CancellationToken ct) => 
+{
+    var exito = await repo.AjustarStockAsync(request.ProductoId, request.Cantidad, ct);
+    return exito ? Results.Ok(new { message = "Stock ajustado correctamente." }) : Results.BadRequest(new { error = "No se pudo ajustar el stock. Verifique que el producto exista y que el stock no sea negativo." });
+})
+.WithName("AjustarStock")
+.Produces(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status400BadRequest);
+
+app.MapPost("/stock/reservar", async (ReservarStockRequest request, IInventarioRepository repo, CancellationToken ct) => 
+{
+    var items = request.Items.Select(i => (i.ProductoId, i.Cantidad)).ToList();
+    var exito = await repo.ReservarStockAsync(items, ct);
+
+    return exito 
+    ? Results.Ok(new { mensaje = "Stock reservado correctamente" })
+    : Results.BadRequest(new { error = "No se pudo reservar el stock" });
+})
+.WithName("ReservarStock")
+.Produces(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status400BadRequest);
+
+app.MapPost("/stock/liberar", async (ReservarStockRequest request, IInventarioRepository repo, CancellationToken ct) => 
+{
+    var items = request.Items.Select(i => (i.ProductoId, i.Cantidad)).ToList();
+    var exito = await repo.LiberarStockAsync(items, ct);
+
+    return exito 
+    ? Results.Ok(new { mensaje = "Stock liberado correctamente" })
+    : Results.BadRequest(new { error = "No se pudo liberar el stock" });
+})
+.WithName("LiberarStock")
+.Produces(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status400BadRequest);
+
+app.MapPost("/pedidos", async (CrearPedidoRequestDto request, IPedidoRepository repo, CancellationToken ct) => 
+{
+    try
+    {
+        var pedido = await repo.CrearAsync(request, ct);
+        var response = await repo.ObtenerPorIdAsync(pedido.Id, ct);
+        return Results.Created($"/pedidos/{pedido.Id}", response);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CrearPedido")
+.Produces<PedidoResponseDto>(StatusCodes.Status201Created)
+.Produces(StatusCodes.Status400BadRequest);
+
+app.MapGet("/pedidos", async (IPedidoRepository repo, CancellationToken ct) => 
+{
+    var pedidos = await repo.ListarAsync(ct);
+    return Results.Ok(pedidos);
+})
+.WithName("ListarPedidos")
+.Produces<IReadOnlyList<PedidoResponseDto>>(StatusCodes.Status200OK);
+
+app.MapGet("/pedidos/{id:guid}", async (Guid id, IPedidoRepository repo, CancellationToken ct) => 
+{
+    var pedido = await repo.ObtenerPorIdAsync(id, ct);
+    return pedido is null ? Results.NotFound() : Results.Ok(pedido);
+})
+.WithName("ObtenerPedidoPorId")
+.Produces<PedidoResponseDto>(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status404NotFound);
+
+app.MapPost("/checkout", async (CheckoutRequestDto request, ICheckoutOrchestrator orchestrator, CancellationToken ct) => 
+{
+    var resultado = await orchestrator.ProcesarCheckoutAsync(request, ct);
+    
+    return resultado.Exitoso 
+        ? Results.Ok(resultado)
+        : Results.BadRequest(resultado);
+})
+.WithName("ProcesarCheckout")
+.Produces<CheckoutResponseDto>(StatusCodes.Status200OK)
+.Produces<CheckoutResponseDto>(StatusCodes.Status400BadRequest);
+
+app.MapGet("/catalogo", async (ICatalogoRepository repo, CancellationToken ct) => 
+{
+    var catalogo = await repo.ObtenerCatalogoAsync(ct);
+    return Results.Ok(catalogo);
+})
+.WithName("ObtenerCatalogo")
+.Produces<IReadOnlyList<CatalogoResponseDto>>(StatusCodes.Status200OK);
 
 app.Run();

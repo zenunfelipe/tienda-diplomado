@@ -12,15 +12,15 @@ using Tienda.Infrastructure.Persistence;
 namespace Tienda.Infrastructure.Migrations
 {
     [DbContext(typeof(TiendaDbContext))]
-    [Migration("20250905191530_InitialMongoCreate")]
-    partial class InitialMongoCreate
+    [Migration("20250914230616_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.8")
+                .HasAnnotation("ProductVersion", "8.0.20")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);

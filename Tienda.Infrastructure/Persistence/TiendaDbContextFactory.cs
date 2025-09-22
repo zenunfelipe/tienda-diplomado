@@ -14,7 +14,7 @@ public sealed class TiendaDbContextFactory : IDesignTimeDbContextFactory<TiendaD
         var cs = Environment.GetEnvironmentVariable("TIENDA_CS");
 
    
-        cs ??= "Host=localhost;Port=5432;Database=demo;Username=postgres;Password=postgres";
+        cs ??= "Host=localhost;Port=5432;Database=tienda;Username=postgres;Password=postgres";
 
         options.UseNpgsql(cs);
         return new TiendaDbContext(options.Options);

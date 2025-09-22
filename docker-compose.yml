@@ -7,7 +7,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://+:8080"
-      ConnectionStrings__Default: "Host=db-postgres;Port=5432;Database=tienda;Username=postgres;Password=postgres"
+      ConnectionStrings__DefaultConnection: "Host=db-postgres;Port=5432;Database=tienda;Username=postgres;Password=postgres"
       Cache__Redis: "db-redis:6379,password=redispass,abortConnect=false"
       Persistence__Mongo__ConnectionString: "mongodb://db-mongo:27017"
       Persistence__Mongo__Database: "tienda-db"
@@ -15,8 +15,42 @@ services:
       Persistence__Postgres__ConnectionString: "Host=db-postgres;Port=5432;Database=tienda;Username=postgres;Password=postgres"
     ports:
       - "8080:8080"
+    depends_on:
+      - db-postgres
+      - db-redis
     networks:
       - db-by-one-net
+
+  # PostgreSQL
+  db-postgres:
+    image: postgres:15
+    container_name: tienda_postgres
+    environment:
+      POSTGRES_DB: tienda
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - db-by-one-net
+
+  # Redis
+  db-redis:
+    image: redis:7-alpine
+    container_name: tienda_redis
+    command: redis-server --requirepass redispass
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - db-by-one-net
+
+volumes:
+  postgres_data:
+  redis_data:
 
 networks:
   db-by-one-net:

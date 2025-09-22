@@ -45,4 +45,18 @@ public static class Mappers
                 break;
         }
     }
+
+    public static InventarioResponseDto ToDto(this Inventario i)
+        => new(i.Id, i.ProductoId, i.Stock);
+
+    public static Inventario ToEntity(this InventarioUpsertDto dto)
+        => new(dto.ProductoId, dto.Cantidad);
+
+    public static void ApplyPatch(this Inventario i, InventarioPatchDto patch)
+    {
+        if (patch.Cantidad.HasValue)
+        {
+            i.ActualizarStock(patch.Cantidad.Value);
+        }
+    }
 }

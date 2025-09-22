@@ -12,18 +12,38 @@ using Tienda.Infrastructure.Persistence;
 namespace Tienda.Infrastructure.Migrations
 {
     [DbContext(typeof(TiendaDbContext))]
-    [Migration("20250904215453_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20250919162037_CreateInventarioTable")]
+    partial class CreateInventarioTable
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.8")
+                .HasAnnotation("ProductVersion", "8.0.20")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Inventario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Stock")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId")
+                        .IsUnique();
+
+                    b.ToTable("inventarios", (string)null);
+                });
 
             modelBuilder.Entity("Producto", b =>
                 {
@@ -73,6 +93,17 @@ namespace Tienda.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasDiscriminator().HasValue("libro");
+                });
+
+            modelBuilder.Entity("Inventario", b =>
+                {
+                    b.HasOne("Producto", "Producto")
+                        .WithOne()
+                        .HasForeignKey("Inventario", "ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Producto");
                 });
 #pragma warning restore 612, 618
         }
