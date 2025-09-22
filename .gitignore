@@ -24,3 +24,7 @@ docker/*.log
 **/*.tgz
 **/*.tar
 .env
+
+# Diplomado
+docker-bd/
+reto-practico/
